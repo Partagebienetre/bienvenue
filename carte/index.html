@@ -109,6 +109,9 @@ textarea{resize:vertical;min-height:64px}
 #list li{display:grid;grid-template-columns:72px minmax(0,1fr) auto;gap:10px;align-items:start;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
 #list img{width:72px;height:90px;object-fit:cover;border-radius:8px;display:block}
 #list textarea{min-height:90px;background:var(--card)}
+.vb{position:absolute;left:4px;bottom:4px;background:rgba(0,0,0,.65);color:#fff;font-size:12px;border-radius:6px;padding:1px 5px}
+#list .snd{display:flex;align-items:center;gap:8px;margin:0 0 6px;color:var(--ink);font-size:15px;min-height:36px}
+#list .snd input{width:20px;height:20px;accent-color:var(--terra)}
 .tools{display:grid;gap:4px}
 .tools button{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:18px;line-height:1}
 .add{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
@@ -117,13 +120,14 @@ textarea{resize:vertical;min-height:64px}
 .note{font-size:14px;color:var(--soft);margin:8px 0 0}
 </style>
   <section class="step">
-    <h2><span>2</span>Les photos et leurs messages</h2>
+    <h2><span>2</span>Les photos, les vidéos et leurs messages</h2>
     <ul id="list"></ul>
     <div class="add">
-      <input type="file" id="fPhotos" accept="image/*" multiple>
-      <label for="fPhotos">Ajouter des photos</label>
+      <input type="file" id="fPhotos" accept="image/*,video/*" multiple>
+      <label for="fPhotos">Ajouter des photos ou des vidéos</label>
       <button class="btn alt" type="button" id="clear">Tout retirer</button>
     </div>
+    <p class="note">Une vidéo est jouée en entier, jusqu'à 30 secondes. Gardez des vidéos courtes : la création se fait en temps réel.</p>
     <p class="note" id="sampleNote">Les trois images actuelles sont des exemples : retirez-les et ajoutez vos photos.</p>
   </section>
 
@@ -157,6 +161,17 @@ progress{width:100%;height:10px;accent-color:var(--terra)}
     <p id="status" class="note">La vidéo se crée en temps réel : gardez cette page ouverte jusqu'à la fin.</p>
     <video id="vid" controls playsinline hidden></video>
   </section>
+
+<style>
+.pont{display:flex;flex-wrap:wrap;gap:12px 16px;align-items:center;justify-content:space-between;background:var(--sage);color:#F5F1E8;border-radius:16px;padding:16px 18px}
+.pont p{margin:0;flex:1 1 220px}
+.pont b{font-family:"Playfair Display",serif;font-size:20px;font-weight:600;display:block}
+.pont a{display:inline-flex;align-items:center;min-height:44px;padding:10px 20px;border-radius:999px;background:#F5F1E8;color:#3d4a3a;font-weight:500;text-decoration:none}
+</style>
+  <aside class="pont">
+    <p><b>Agnès &amp; Vous sur Carnet Local</b>Découvrez mes services et mes actualités, près de chez vous.</p>
+    <a href="https://carnet-local.fr/agnes-et-vous" target="_blank" rel="noopener">Voir ma page</a>
+  </aside>
 </div>
 </main>
 
@@ -196,7 +211,20 @@ const THEMES=[
 const S={mk:'bells',mkFile:null,title:'',to:'',end:'',sign:'',theme:{...THEMES[0]},fmt:'v',per:3.5,slides:[],music:null,sample:true,style:'gift',cover:null,coverId:0,coverTitle:true};
 const OCC={fetes:['Belles fêtes','Pour vous','Avec toute mon affection'],noel:['Joyeux Noël','Pour vous','Avec toute mon affection'],an:['Bonne année','Pour vous','Que cette année vous ressemble'],anniv:['Joyeux anniversaire','Pour toi','Avec toute mon affection'],merci:['Merci','Pour vous','Avec toute ma gratitude'],meres:['Bonne fête maman','Pour toi','Je t’aime'],peres:['Bonne fête papa','Pour toi','Je t’aime'],mariage:['Félicitations','Pour les mariés','Tous nos vœux de bonheur'],naissance:['Bienvenue','Au petit trésor','Avec tout notre amour']};
 const INTRO=3.4,OPEN0=1.5,OPEN=1.5,FADE=0.8,OUTRO=3.6;
-const total=()=>INTRO+Math.max(S.slides.length,0)*S.per+OUTRO;
+const dur=s=>s.vid?Math.min(30,Math.max(1,isFinite(s.vd)?s.vd:5)):S.per;
+function timeline(){const st=[];let x=0;for(const s of S.slides){st.push(x);x+=dur(s)}return {st,sum:x}}
+const total=()=>INTRO+timeline().sum+OUTRO;
+let LIVE=false;
+function syncVideos(t){
+  const {st}=timeline();
+  S.slides.forEach((s,i)=>{if(!s.vid)return;const v=s.vid,d=dur(s),lt=t-INTRO-st[i],want=clamp(lt,0,Math.min(d,(s.vd||d))-.05);
+    if(LIVE&&lt>0&&lt<d){
+      if(v.paused){v.currentTime=want;v.play().catch(()=>{v.muted=true;v.play().catch(()=>{})})}
+      else if(Math.abs(v.currentTime-want)>.4)v.currentTime=want;
+    }else{if(!v.paused)v.pause();if(Math.abs(v.currentTime-want)>.05)v.currentTime=want}
+  });
+}
+function pauseVideos(){S.slides.forEach(s=>{if(s.vid&&!s.vid.paused)s.vid.pause()})}
 const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
 const ease=x=>x<.5?2*x*x:1-((-2*x+2)**2)/2;
 
@@ -257,11 +285,13 @@ function front(){
 }
 function slide(s,lt,alpha,idx){
   if(!s||alpha<=0)return;
-  const W=cv.width,H=cv.height,img=s.img,u=clamp((lt+FADE)/(S.per+FADE));
+  const W=cv.width,H=cv.height,img=s.vid||s.img,u=clamp((lt+FADE)/(dur(s)+FADE));
   ctx.save();ctx.globalAlpha=alpha;
-  const iw=img.width,ih=img.height,sc=Math.max(W/iw,H/ih)*(1.03+.08*u);
-  const dw=iw*sc,dh=ih*sc,dir=idx%2?1:-1;
-  ctx.drawImage(img,(W-dw)/2+dir*(u-.5)*W*.04,(H-dh)/2,dw,dh);
+  const iw=s.vid?img.videoWidth:img.width,ih=s.vid?img.videoHeight:img.height;
+  if(iw&&ih&&(!s.vid||img.readyState>=2)){
+    const sc=Math.max(W/iw,H/ih)*(s.vid?1:1.03+.08*u),dw=iw*sc,dh=ih*sc,dir=idx%2?1:-1;
+    ctx.drawImage(img,(W-dw)/2+(s.vid?0:dir*(u-.5)*W*.04),(H-dh)/2,dw,dh);
+  }
   if(s.msg&&s.msg.trim()){
     const m=Math.min(W,H),fs=m*.062;ctx.font=`italic 500 ${fs}px "Playfair Display", serif`;
     const lines=wrap(s.msg,W*.82),lh=fs*1.25,boxH=lines.length*lh+m*.2;
@@ -315,7 +345,8 @@ function gift(t){
   ctx.restore();
 }
 function draw(t){
-  const W=cv.width,H=cv.height,n=S.slides.length,end=INTRO+n*S.per;
+  const W=cv.width,H=cv.height,n=S.slides.length,TL=timeline(),end=INTRO+TL.sum;
+  syncVideos(t);
   ctx.globalAlpha=1;ctx.fillStyle=S.theme.bg;ctx.fillRect(0,0,W,H);
   if(t<INTRO){
     if(n)slide(S.slides[0],t-INTRO,1,0);else outro(1,0);
@@ -330,10 +361,11 @@ function draw(t){
       ctx.restore();
     }
   }else if(t<end){
-    const r=t-INTRO,i=Math.min(n-1,Math.floor(r/S.per)),lt=r-i*S.per;
+    const r=t-INTRO;let i=0;while(i<n-1&&TL.st[i+1]<=r)i++;
+    const lt=r-TL.st[i],d=dur(S.slides[i]);
     slide(S.slides[i],lt,1,i);
-    if(lt>S.per-FADE){const a=ease((lt-(S.per-FADE))/FADE);
-      if(i<n-1)slide(S.slides[i+1],lt-S.per,a,i+1);else outro(a,lt-S.per);}
+    if(lt>d-FADE){const a=ease((lt-(d-FADE))/FADE);
+      if(i<n-1)slide(S.slides[i+1],lt-d,a,i+1);else outro(a,lt-d);}
   }else outro(1,t-end);
 }
 
@@ -349,7 +381,7 @@ function renderThemes(){
 }
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function renderList(){
-  $('list').innerHTML=S.slides.map((s,i)=>`<li><img src="${s.thumb}" alt="Photo ${i+1}"><div><label for="m${i}" style="margin-top:0">Message de la photo ${i+1}</label><textarea id="m${i}" data-i="${i}" rows="3" placeholder="Votre message (facultatif)">${esc(s.msg)}</textarea></div><div class="tools"><button type="button" data-a="up" data-i="${i}" aria-label="Monter">↑</button><button type="button" data-a="down" data-i="${i}" aria-label="Descendre">↓</button><button type="button" data-a="del" data-i="${i}" aria-label="Retirer">×</button></div></li>`).join('')||'<li style="display:block;color:var(--soft)">Aucune photo pour le moment.</li>';
+  $('list').innerHTML=S.slides.map((s,i)=>`<li><div style="position:relative"><img src="${s.thumb}" alt="${s.vid?'Vidéo':'Photo'} ${i+1}">${s.vid?`<span class="vb">Vidéo ${fmtT(dur(s))}</span>`:''}</div><div><label for="m${i}" style="margin-top:0">Message ${s.vid?'de la vidéo':'de la photo'} ${i+1}</label>${s.vid?`<label class="snd"><input type="checkbox" data-snd="${i}" ${s.sound?'checked':''}>Garder le son de la vidéo</label>`:''}<textarea id="m${i}" data-i="${i}" rows="3" placeholder="Votre message (facultatif)">${esc(s.msg)}</textarea></div><div class="tools"><button type="button" data-a="up" data-i="${i}" aria-label="Monter">↑</button><button type="button" data-a="down" data-i="${i}" aria-label="Descendre">↓</button><button type="button" data-a="del" data-i="${i}" aria-label="Retirer">×</button></div></li>`).join('')||'<li style="display:block;color:var(--soft)">Aucune photo pour le moment.</li>';
   $('sampleNote').hidden=!S.sample||!S.slides.length;
   stop();show(Math.min(cur,total()));
 }
@@ -367,7 +399,8 @@ $('noCover').addEventListener('click',()=>{S.cover=null;S.coverId++;$('noCover')
 $('fCoverTitle').addEventListener('change',e=>{S.coverTitle=e.target.checked;show(.8)});
 $('fFmt').addEventListener('change',e=>{S.fmt=e.target.value;resize();show(cur)});
 $('fPer').addEventListener('input',e=>{S.per=+e.target.value;$('perOut').textContent=String(S.per).replace('.',',')+' s';show(Math.min(cur,total()))});
-$('list').addEventListener('input',e=>{const i=e.target.dataset.i;if(i==null)return;S.slides[i].msg=e.target.value;stop();show(INTRO+(+i)*S.per+1.6)});
+$('list').addEventListener('input',e=>{const i=e.target.dataset.i;if(i==null)return;S.slides[i].msg=e.target.value;stop();show(INTRO+timeline().st[+i]+1.6)});
+$('list').addEventListener('change',e=>{const i=e.target.dataset.snd;if(i==null)return;const s=S.slides[+i];s.sound=e.target.checked;s.vid.muted=!s.sound});
 $('list').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const i=+b.dataset.i,a=S.slides;
   if(b.dataset.a==='del')a.splice(i,1);
   if(b.dataset.a==='up'&&i>0)[a[i-1],a[i]]=[a[i],a[i-1]];
@@ -384,12 +417,24 @@ async function loadImg(file){
     return {img:c,thumb:t.toDataURL('image/jpeg',.7),msg:''};
   }catch(e){return null}finally{URL.revokeObjectURL(url)}
 }
+async function loadVid(file){
+  const v=document.createElement('video');v.playsInline=true;v.setAttribute('playsinline','');v.muted=true;v.preload='auto';v.src=URL.createObjectURL(file);
+  const ev=(n,ms)=>new Promise((res,rej)=>{const to=setTimeout(()=>rej(n),ms);v.addEventListener(n,()=>{clearTimeout(to);res()},{once:true});v.addEventListener('error',()=>{clearTimeout(to);rej('error')},{once:true})});
+  try{
+    if(v.readyState<1)await ev('loadedmetadata',15000);
+    try{await v.play();v.pause()}catch(e){}
+    const seekTo=Math.min(.5,(isFinite(v.duration)?v.duration:1)/2);v.currentTime=seekTo;await ev('seeked',8000).catch(()=>{});
+    const k=180/Math.max(v.videoWidth,v.videoHeight),t=document.createElement('canvas');t.width=v.videoWidth*k;t.height=v.videoHeight*k;t.getContext('2d').drawImage(v,0,0,t.width,t.height);
+    v.addEventListener('seeked',()=>{if(!LIVE)draw(cur)});
+    const s={vid:v,vd:v.duration,thumb:t.toDataURL('image/jpeg',.7),msg:'',sound:true};v.muted=false;v.pause();return s;
+  }catch(e){return null}
+}
 $('fPhotos').addEventListener('change',async e=>{
   const files=[...e.target.files];if(!files.length)return;
   if(S.sample){S.slides=[];S.sample=false}
-  $('status').textContent='Chargement des photos…';
-  for(const f of files){const s=await loadImg(f);if(s)S.slides.push(s)}
-  $('status').textContent=`${S.slides.length} photo${S.slides.length>1?'s':''} prête${S.slides.length>1?'s':''}. Écrivez un message sous chacune.`;
+  $('status').textContent='Chargement…';let bad=0;
+  for(const f of files){const s=(f.type||'').startsWith('video')?await loadVid(f):await loadImg(f);if(s)S.slides.push(s);else bad++}
+  $('status').textContent=`${S.slides.length} élément${S.slides.length>1?'s':''} prêt${S.slides.length>1?'s':''}. Écrivez un message sous chacun.`+(bad?` ${bad} fichier${bad>1?'s':''} n'a pas pu être lu.`:'');
   e.target.value='';renderList();show(1.2);
 });
 $('fMusic').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;S.music=f;S.mkFile=null;$('musicName').textContent=f.name});
@@ -436,14 +481,23 @@ async function musicBuffer(ac){
 }
 
 /* ---------- preview ---------- */
-let raf=0,playing=false,pac=null,psrc=null;
-function stop(){playing=false;cancelAnimationFrame(raf);$('play').textContent="Lire l'aperçu";if(psrc){try{psrc.stop()}catch(e){}psrc=null}}
+let raf=0,playing=false,AC=null,psrc=null;
+function getAC(){if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();AC.resume();return AC}
+function vnode(s){if(!s.vg){try{const n=AC.createMediaElementSource(s.vid);s.vg=AC.createGain();n.connect(s.vg);s.vg.connect(AC.destination)}catch(e){s.vg=null}}return s.vg}
+function musicGain(g,now,from,T){
+  g.gain.cancelScheduledValues(now);g.gain.setValueAtTime(from<.5?0:1,now);if(from<.5)g.gain.linearRampToValueAtTime(1,now+1);
+  const {st}=timeline();S.slides.forEach((s,i)=>{if(!s.vid||!s.sound)return;const a=INTRO+st[i]-from,b=a+dur(s);if(b<=0)return;
+    g.gain.setValueAtTime(1,now+Math.max(0,a-.4));g.gain.linearRampToValueAtTime(.15,now+Math.max(0,a));g.gain.setValueAtTime(.15,now+Math.max(0,b-.3));g.gain.linearRampToValueAtTime(1,now+Math.max(0,b+.3))});
+  const e=T-from;if(e>2){g.gain.setValueAtTime(1,now+e-2);g.gain.linearRampToValueAtTime(0,now+e)}
+}
+function stop(){playing=false;LIVE=false;cancelAnimationFrame(raf);pauseVideos();$('play').textContent="Lire l'aperçu";if(psrc){try{psrc.stop()}catch(e){}psrc=null}}
 $('play').addEventListener('click',()=>{
   if(playing){stop();return}
   playing=true;$('play').textContent='Pause';
   let from=cur>=total()-.05?0:cur;const t0=performance.now()-from*1000;
-  if(S.mk!=='none'){try{if(!pac)pac=new (window.AudioContext||window.webkitAudioContext)();pac.resume();
-    musicBuffer(pac).then(buf=>{if(!buf||!playing)return;const t=(performance.now()-t0)/1000;psrc=pac.createBufferSource();psrc.buffer=buf;psrc.loop=S.mk==='file';psrc.connect(pac.destination);psrc.start(0,S.mk==='file'?t%buf.duration:t)}).catch(()=>{})}catch(e){}}
+  LIVE=true;try{getAC();S.slides.forEach(s=>{if(s.vid&&s.sound)vnode(s)})}catch(e){}
+  if(S.mk!=='none'&&AC){musicBuffer(AC).then(buf=>{if(!buf||!playing)return;const t=(performance.now()-t0)/1000,g=AC.createGain();musicGain(g,AC.currentTime,t,total());
+    psrc=AC.createBufferSource();psrc.buffer=buf;psrc.loop=S.mk==='file';psrc.connect(g).connect(AC.destination);psrc.start(0,S.mk==='file'?t%buf.duration:t)}).catch(()=>{})}
   const loop=()=>{const t=(performance.now()-t0)/1000;if(t>=total()){show(total());stop();return}show(t);raf=requestAnimationFrame(loop)};loop();
 });
 $('scrub').addEventListener('input',e=>{stop();show(+e.target.value)});
@@ -463,15 +517,16 @@ $('rec').addEventListener('click',async()=>{
   stop();readFields();await document.fonts.ready;
   $('rec').disabled=true;$('dl').hidden=true;$('vid').hidden=true;$('prog').hidden=false;
   $('status').textContent='Création en cours… restez sur cette page.';
-  const stream=cv.captureStream(30);let actx=null,src=null;
-  if(S.mk!=='none'){try{
-    actx=new (window.AudioContext||window.webkitAudioContext)();
-    const buf=await musicBuffer(actx);if(!buf)throw 0;
-    src=actx.createBufferSource();src.buffer=buf;src.loop=S.mk==='file';
-    const gain=actx.createGain(),dest=actx.createMediaStreamDestination(),T=total(),now=actx.currentTime;
-    gain.gain.setValueAtTime(0,now);gain.gain.linearRampToValueAtTime(1,now+1);gain.gain.setValueAtTime(1,now+T-2);gain.gain.linearRampToValueAtTime(0,now+T);
-    src.connect(gain).connect(dest);stream.addTrack(dest.stream.getAudioTracks()[0]);
-  }catch(e){$('status').textContent='Musique illisible, la vidéo sera sans son. Création en cours…';actx=null;src=null}}
+  const stream=cv.captureStream(30);let src=null,dest=null,gain=null;const vsnd=S.slides.filter(s=>s.vid&&s.sound);
+  if(S.mk!=='none'||vsnd.length){try{
+    getAC();dest=AC.createMediaStreamDestination();
+    vsnd.forEach(s=>{const g=vnode(s);if(g)g.connect(dest)});
+    if(S.mk!=='none'){const buf=await musicBuffer(AC).catch(()=>null);
+      if(buf){src=AC.createBufferSource();src.buffer=buf;src.loop=S.mk==='file';gain=AC.createGain();src.connect(gain).connect(dest)}
+      else $('status').textContent='Musique illisible, elle ne sera pas dans la vidéo. Création en cours…';}
+    stream.addTrack(dest.stream.getAudioTracks()[0]);
+  }catch(e){dest=null;src=null}}
+  S.slides.forEach(s=>{if(s.vid){s.vid.pause();s.vid.currentTime=0}});
   const opts={videoBitsPerSecond:6e6};if(type)opts.mimeType=type;
   const rec=new MediaRecorder(stream,opts),chunks=[];
   rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
@@ -481,10 +536,10 @@ $('rec').addEventListener('click',async()=>{
     const v=$('vid');v.src=URL.createObjectURL(lastBlob);v.hidden=false;
     $('dl').hidden=false;$('rec').disabled=false;$('prog').hidden=true;
     $('status').textContent=ext==='mp4'?'Votre vidéo est prête.':'Votre vidéo est prête (format WebM : si un iPhone ne la lit pas, recréez-la depuis Safari).';
-    if(actx)actx.close();
+    if(dest)vsnd.forEach(s=>{try{s.vg.disconnect(dest)}catch(e){}});LIVE=false;pauseVideos();
   };
-  draw(0);rec.start(250);if(src)src.start();
-  const T=total(),t0=performance.now();
+  LIVE=true;draw(0);rec.start(250);const T=total();if(src){musicGain(gain,AC.currentTime,0,T);src.start()}
+  const t0=performance.now();
   const loop=()=>{const t=(performance.now()-t0)/1000;
     if(t>=T){draw(T);$('prog').value=1;setTimeout(()=>{rec.stop();if(src)try{src.stop()}catch(e){}},150);return}
     draw(t);$('prog').value=t/T;$('time').textContent=fmtT(t)+' / '+fmtT(T);requestAnimationFrame(loop)};
