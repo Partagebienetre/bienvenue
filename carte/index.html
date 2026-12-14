@@ -128,14 +128,18 @@ textarea{resize:vertical;min-height:64px}
   </section>
 
   <section class="step">
-    <h2><span>3</span>Musique <small style="font:400 14px Jost;color:var(--soft)">facultatif</small></h2>
-    <div class="add">
-      <input type="file" id="fMusic" accept="audio/*">
-      <label for="fMusic">Choisir une musique</label>
-      <span id="musicName" class="note" style="margin:0">Aucune musique</span>
-      <button class="btn alt" type="button" id="noMusic" hidden>Retirer</button>
+    <h2><span>3</span>Musique</h2>
+    <label for="fMk" style="margin-top:0">Choisir la musique</label>
+    <select id="fMk"><option value="bells">Clochettes de Noël</option><option value="bday">Joyeux anniversaire</option><option value="soft">Douce mélodie</option><option value="file">Ma musique (depuis mon téléphone)</option><option value="none">Sans musique</option></select>
+    <div id="fileBox" hidden style="margin-top:12px">
+      <div class="add">
+        <input type="file" id="fMusic" accept="audio/*">
+        <label for="fMusic">Choisir un fichier</label>
+        <span id="musicName" class="note" style="margin:0">Aucun fichier choisi</span>
+      </div>
+      <p class="note">Sur Android : vos fichiers MP3. Sur iPhone : les musiques enregistrées dans l'app Fichiers. Les titres d'Apple Music, Spotify ou Deezer sont protégés et ne peuvent pas être ajoutés. Si la vidéo est publiée sur les réseaux, prenez une musique libre de droits.</p>
     </div>
-    <p class="note">Utilisez une musique libre de droits si la vidéo est publiée sur les réseaux.</p>
+    <p class="note" id="mkNote">Les trois musiques proposées sont jouées directement par l'outil et libres de droits.</p>
   </section>
 
 <style>
@@ -189,7 +193,7 @@ const THEMES=[
  {n:'Sapin',door:'#2f5a45',bg:'#F4EFE6',acc:'#D4B26A',front:'#F4EFE6',ink:'#2f3d33',sig:'#9c3b2f'},
  {n:'Rose poudré',door:'#cf9a92',bg:'#FBF3F1',acc:'#FFFFFF',front:'#FFFFFF',ink:'#5a3a36',sig:'#9a5048'}
 ];
-const S={title:'',to:'',end:'',sign:'',theme:{...THEMES[0]},fmt:'v',per:3.5,slides:[],music:null,sample:true,style:'gift',cover:null,coverId:0,coverTitle:true};
+const S={mk:'bells',mkFile:null,title:'',to:'',end:'',sign:'',theme:{...THEMES[0]},fmt:'v',per:3.5,slides:[],music:null,sample:true,style:'gift',cover:null,coverId:0,coverTitle:true};
 const OCC={fetes:['Belles fêtes','Pour vous','Avec toute mon affection'],noel:['Joyeux Noël','Pour vous','Avec toute mon affection'],an:['Bonne année','Pour vous','Que cette année vous ressemble'],anniv:['Joyeux anniversaire','Pour toi','Avec toute mon affection'],merci:['Merci','Pour vous','Avec toute ma gratitude'],meres:['Bonne fête maman','Pour toi','Je t’aime'],peres:['Bonne fête papa','Pour toi','Je t’aime'],mariage:['Félicitations','Pour les mariés','Tous nos vœux de bonheur'],naissance:['Bienvenue','Au petit trésor','Avec tout notre amour']};
 const INTRO=3.4,OPEN0=1.5,OPEN=1.5,FADE=0.8,OUTRO=3.6;
 const total=()=>INTRO+Math.max(S.slides.length,0)*S.per+OUTRO;
@@ -355,7 +359,7 @@ $('themes').addEventListener('click',e=>{const b=e.target.closest('button');if(!
 $('fColor').addEventListener('input',e=>{S.theme={...S.theme,door:e.target.value,n:'perso'};if(S.theme.bg===THEMES[2].bg)S.theme.bg=e.target.value;renderThemes();show(1.2)});
 ['fTitle','fTo','fSign'].forEach(id=>$(id).addEventListener('input',()=>{readFields();show(1.2)}));
 $('fEnd').addEventListener('input',()=>{readFields();show(total()-1)});
-$('fOcc').addEventListener('change',e=>{const o=OCC[e.target.value];$('fTitle').value=o[0];$('fTo').value=o[1];$('fEnd').value=o[2];readFields();show(.8)});
+$('fOcc').addEventListener('change',e=>{const o=OCC[e.target.value],v=e.target.value;if(S.mk!=='file'&&S.mk!=='none')setMk(['fetes','noel','an'].includes(v)?'bells':v==='anniv'?'bday':'soft');$('fTitle').value=o[0];$('fTo').value=o[1];$('fEnd').value=o[2];readFields();show(.8)});
 $('fStyle').addEventListener('change',e=>{S.style=e.target.value;frontKey='';stop();cur=0;$('play').click()});
 $('fCover').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;const s=await loadImg(f);e.target.value='';if(!s)return;
   S.cover=s.img;S.coverId++;$('noCover').hidden=false;$('ctWrap').hidden=false;show(.8)});
@@ -388,17 +392,58 @@ $('fPhotos').addEventListener('change',async e=>{
   $('status').textContent=`${S.slides.length} photo${S.slides.length>1?'s':''} prête${S.slides.length>1?'s':''}. Écrivez un message sous chacune.`;
   e.target.value='';renderList();show(1.2);
 });
-$('fMusic').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;S.music=f;$('musicName').textContent=f.name;$('noMusic').hidden=false});
-$('noMusic').addEventListener('click',()=>{S.music=null;$('fMusic').value='';$('musicName').textContent='Aucune musique';$('noMusic').hidden=true});
+$('fMusic').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;S.music=f;S.mkFile=null;$('musicName').textContent=f.name});
+function setMk(k){S.mk=k;$('fMk').value=k;$('fileBox').hidden=k!=='file';$('mkNote').hidden=k==='file'||k==='none'}
+$('fMk').addEventListener('change',e=>{setMk(e.target.value);if(playing){stop();$('play').click()}});
+
+/* ---------- built-in music (synthesized, traditional or original tunes) ---------- */
+const MCACHE={};
+function tone(c,out,t,f,v,d,parts){const g=c.createGain();g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(v,t+.012);g.gain.exponentialRampToValueAtTime(.0001,t+d);g.connect(out);
+  for(const [m,a] of parts){const o=c.createOscillator(),gg=c.createGain();gg.gain.value=a;o.frequency.value=f*m;o.connect(gg).connect(g);o.start(t);o.stop(t+d+.02)}}
+function noise(c,out,t){const b=c.createBuffer(1,c.sampleRate*.09,c.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*(1-i/d.length);
+  const s=c.createBufferSource(),h=c.createBiquadFilter(),g=c.createGain();s.buffer=b;h.type='highpass';h.frequency.value=6500;g.gain.value=.1;s.connect(h).connect(g).connect(out);s.start(t)}
+const NT={C4:261.63,D4:293.66,E4:329.63,F4:349.23,G4:392,A4:440,B4:493.88,C5:523.25,D5:587.33,E5:659.25,F5:698.46,G5:783.99,A3:220,F3:174.61,G3:196,C3:130.81};
+const SONGS={
+ bells:{beat:.24,parts:[[1,1],[2.76,.3],[5.4,.1]],len:1.3,sleigh:true,
+  notes:'E5 1 E5 1 E5 2 E5 1 E5 1 E5 2 E5 1 G5 1 C5 1.5 D5 .5 E5 4 F5 1 F5 1 F5 1.5 F5 .5 F5 1 E5 1 E5 1 E5 .5 E5 .5 E5 1 D5 1 D5 1 E5 1 D5 2 G5 2 E5 1 E5 1 E5 2 E5 1 E5 1 E5 2 E5 1 G5 1 C5 1.5 D5 .5 E5 4 F5 1 F5 1 F5 1.5 F5 .5 F5 1 E5 1 E5 1 E5 .5 E5 .5 G5 1 G5 1 F5 1 D5 1 C5 4'},
+ bday:{beat:.42,parts:[[1,1],[2,.25],[3,.08]],len:1.1,
+  notes:'G4 .75 G4 .25 A4 1 G4 1 C5 1 B4 2 G4 .75 G4 .25 A4 1 G4 1 D5 1 C5 2 G4 .75 G4 .25 G5 1 E5 1 C5 1 B4 1 A4 2 F5 .75 F5 .25 E5 1 C5 1 D5 1 C5 3',
+  bass:'- 1 C3 3 G3 3 G3 3 C3 3 C3 3 F3 3 C3 1.5 G3 1.5 C3 3 0 0'},
+ soft:{beat:.3,parts:[[1,1],[2,.3],[4,.06]],len:1.6,
+  notes:['C4 E4 G4 C5 E5 C5 G4 E4','A3 C4 E4 A4 C5 A4 E4 C4','F3 A3 C4 F4 A4 F4 C4 A3','G3 B4 D5 G4 B4 G4 D5 B4'].join(' ').split(' ').map(n=>n+' 1').join(' ')}
+};
+async function songBuffer(k,dur){
+  const key=k+'|'+Math.ceil(dur);if(MCACHE[key])return MCACHE[key];
+  const sr=44100,c=new (window.OfflineAudioContext||window.webkitOfflineAudioContext)(2,Math.ceil(dur+1)*sr,sr),S2=SONGS[k];
+  const out=c.createGain();out.gain.value=.9;out.connect(c.destination);
+  const seq=S2.notes.split(' ');let t=.3;
+  if(k==='bells')[2093,2637,3136,4186].forEach((f,i)=>tone(c,out,.05+i*.07,f,.1,.9,S2.parts));
+  while(t<dur){
+    let tb=t;
+    if(S2.bass){const b=S2.bass.split(' ');for(let i=0;i<b.length;i+=2){const n=b[i],d=+b[i+1];if(NT[n])tone(c,out,tb,NT[n],.1,d*S2.beat*1.1,[[1,1],[2,.2]]);tb+=d*S2.beat}}
+    for(let i=0;i<seq.length&&t<dur;i+=2){const f=NT[seq[i]],d=+seq[i+1];
+      tone(c,out,t,f,k==='soft'?.14:.22,S2.len,S2.parts);if(k==='bells')tone(c,out,t,f/2,.07,1,S2.parts);
+      if(S2.sleigh)for(let j=0;j<d;j++)noise(c,out,t+j*S2.beat);t+=d*S2.beat}
+    t+=S2.beat*2;
+  }
+  const buf=await new Promise((res,rej)=>{const p=c.startRendering();if(p&&p.then)p.then(res,rej);else c.oncomplete=e=>res(e.renderedBuffer)});
+  MCACHE[key]=buf;return buf;
+}
+async function musicBuffer(ac){
+  if(S.mk==='none')return null;
+  if(S.mk==='file'){if(!S.music)return null;if(!S.mkFile)S.mkFile=await ac.decodeAudioData(await S.music.arrayBuffer());return S.mkFile}
+  return songBuffer(S.mk,total());
+}
 
 /* ---------- preview ---------- */
-let raf=0,playing=false,prevAudio=null;
-function stop(){playing=false;cancelAnimationFrame(raf);$('play').textContent="Lire l'aperçu";if(prevAudio){prevAudio.pause();prevAudio=null}}
+let raf=0,playing=false,pac=null,psrc=null;
+function stop(){playing=false;cancelAnimationFrame(raf);$('play').textContent="Lire l'aperçu";if(psrc){try{psrc.stop()}catch(e){}psrc=null}}
 $('play').addEventListener('click',()=>{
   if(playing){stop();return}
   playing=true;$('play').textContent='Pause';
   let from=cur>=total()-.05?0:cur;const t0=performance.now()-from*1000;
-  if(S.music){prevAudio=new Audio(URL.createObjectURL(S.music));prevAudio.currentTime=from;prevAudio.play().catch(()=>{})}
+  if(S.mk!=='none'){try{if(!pac)pac=new (window.AudioContext||window.webkitAudioContext)();pac.resume();
+    musicBuffer(pac).then(buf=>{if(!buf||!playing)return;const t=(performance.now()-t0)/1000;psrc=pac.createBufferSource();psrc.buffer=buf;psrc.loop=S.mk==='file';psrc.connect(pac.destination);psrc.start(0,S.mk==='file'?t%buf.duration:t)}).catch(()=>{})}catch(e){}}
   const loop=()=>{const t=(performance.now()-t0)/1000;if(t>=total()){show(total());stop();return}show(t);raf=requestAnimationFrame(loop)};loop();
 });
 $('scrub').addEventListener('input',e=>{stop();show(+e.target.value)});
@@ -419,10 +464,10 @@ $('rec').addEventListener('click',async()=>{
   $('rec').disabled=true;$('dl').hidden=true;$('vid').hidden=true;$('prog').hidden=false;
   $('status').textContent='Création en cours… restez sur cette page.';
   const stream=cv.captureStream(30);let actx=null,src=null;
-  if(S.music){try{
+  if(S.mk!=='none'){try{
     actx=new (window.AudioContext||window.webkitAudioContext)();
-    const buf=await actx.decodeAudioData(await S.music.arrayBuffer());
-    src=actx.createBufferSource();src.buffer=buf;src.loop=true;
+    const buf=await musicBuffer(actx);if(!buf)throw 0;
+    src=actx.createBufferSource();src.buffer=buf;src.loop=S.mk==='file';
     const gain=actx.createGain(),dest=actx.createMediaStreamDestination(),T=total(),now=actx.currentTime;
     gain.gain.setValueAtTime(0,now);gain.gain.linearRampToValueAtTime(1,now+1);gain.gain.setValueAtTime(1,now+T-2);gain.gain.linearRampToValueAtTime(0,now+T);
     src.connect(gain).connect(dest);stream.addTrack(dest.stream.getAudioTracks()[0]);
@@ -453,7 +498,7 @@ $('dl').addEventListener('click',async()=>{
 });
 
 /* ---------- start ---------- */
-readFields();seed();renderThemes();renderList();
+readFields();seed();renderThemes();renderList();setMk('bells');
 document.fonts.ready.then(()=>{frontKey='';show(1.2)});
 }
 </script>
